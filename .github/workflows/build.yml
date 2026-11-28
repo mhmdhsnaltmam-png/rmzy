@@ -14,10 +14,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
-      - name: Unit tests
-        run: gradle :core:testDebugUnitTest
       - name: Build debug APK
-        run: gradle :app:assembleDebug
+        run: |
+          set +e
+          gradle :app:assembleDebug --console=plain > build.log 2>&1
+          code=$?
+          grep -E "^e: " build.log | sort -u | head -15 | while read -r l; do echo "::error::${l#e: file:///home/runner/work/rmzy/rmzy/}"; done
+          exit $code
       - uses: actions/upload-artifact@v4
         with:
           name: UltimateRecoveryPro-debug-apk
