@@ -296,7 +296,7 @@ private fun HomeScreen(
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("مستعيد الذكريات", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("بدير", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconButton(onClick = { vm.setDark(!dark) }) {
                         Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "الوضع", tint = Color.White)
                     }
