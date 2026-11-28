@@ -55,16 +55,27 @@ class FolderScanner(private val ctx: Context) {
         sink.progress("جمع الملفات...", null)
         val own = StorageRoots.appDirs(ctx)
         val candidates = ArrayList<File>()
+        var dirs = 0L
+        var seen = 0L
         val startDirs = if (mode == FolderMode.QUICK_TRASH)
             roots.flatMap { r -> quickDirs.map { File(r, it) } }.filter { it.isDirectory }
         else roots
         for (dir in startDirs) {
             if (sink.cancelled()) return
-            val walk = dir.walkTopDown().maxDepth(if (mode == FolderMode.QUICK_TRASH) 8 else 32)
-                .onEnter { d -> own.none { d.path.startsWith(it) } && !d.path.contains("/Android/obb") }
+            val walk = dir.walkTopDown().maxDepth(if (mode == FolderMode.QUICK_TRASH) 6 else 20)
+                .onEnter { d ->
+                    dirs++
+                    if (dirs % 40 == 0L) sink.progress("جمع الملفات: $dirs مجلد، $seen ملف، مطابق ${candidates.size}", null)
+                    // نتجنب الروابط الرمزية (قد تسبب حلقات لا نهائية) ومجلدات التطبيقات المحجوبة
+                    (d == dir || !java.nio.file.Files.isSymbolicLink(d.toPath())) &&
+                        own.none { d.path.startsWith(it) } &&
+                        !d.path.contains("/Android/obb") && !d.path.contains("/Android/data")
+                }
                 .onFail { _, _ -> }
             for (f in walk) {
                 if (sink.cancelled()) return
+                seen++
+                if (seen % 300 == 0L) sink.progress("جمع الملفات: $dirs مجلد، $seen ملف، مطابق ${candidates.size}", null)
                 if (!f.isFile) continue
                 val special = isSpecial(mode, f.path)
                 if (!special && mode != FolderMode.FULL_ANALYZE) continue
