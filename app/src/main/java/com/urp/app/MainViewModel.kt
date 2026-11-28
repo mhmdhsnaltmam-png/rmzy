@@ -67,9 +67,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDark(v: Boolean) { darkMode = v; prefs.edit().putBoolean("dark", v).apply() }
 
-    fun setOutTree(u: Uri) { outTree = u; prefs.edit().putString("out", u.toString()).apply() }
+    fun chooseOutTree(u: Uri) { outTree = u; prefs.edit().putString("out", u.toString()).apply() }
 
-    fun setSdTree(u: Uri) { sdTree = u }
+    fun chooseSdTree(u: Uri) { sdTree = u }
 
     fun toggle(id: String) { if (!selected.remove(id)) selected.add(id) }
 

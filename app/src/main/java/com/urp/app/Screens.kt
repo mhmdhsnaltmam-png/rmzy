@@ -157,13 +157,13 @@ fun UrpApp(vm: MainViewModel, dark: Boolean) {
             ctx.contentResolver.takePersistableUriPermission(
                 u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
-            vm.setOutTree(u)
+            vm.chooseOutTree(u)
         }
     }
     val sdPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
         if (u != null) {
             ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            vm.setSdTree(u)
+            vm.chooseSdTree(u)
             vm.message = "تم اختيار مجلد البطاقة. اضغط فحص بطاقة SD"
         }
     }
