@@ -10,7 +10,7 @@ object MediaAnalyzer {
             return IntegrityReport(IntegrityStatus.UNVERIFIED, null, "لا يوجد محلل بنيوي لهذه الصيغة")
         return try {
             open().use { ins ->
-                val src = ByteSource(ins, total = size)
+                val src = ByteSource(ins, total = size, capacity = 1 shl 16)
                 if (!src.ensure(16)) return@use IntegrityReport(IntegrityStatus.PARTIAL, 0, "الملف أصغر من أي ترويسة صالحة")
                 val head = ByteArray(16) { src.peek(it).toByte() }
                 val det = Signatures.detect(head)

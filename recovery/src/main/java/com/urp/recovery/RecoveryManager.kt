@@ -31,7 +31,7 @@ data class RecoveryOutcome(val results: List<RecoveryResult>, val report: String
 /** يستعيد الملفات بنسخها (قراءة فقط من المصدر) إلى مجلد جديد، ثم يتحقق منها ويكتب تقريراً. */
 class RecoveryManager(private val ctx: Context) {
 
-    private class Created(val out: OutputStream, val name: String, val reopen: () -> InputStream)
+    private class Created(val out: OutputStream, val name: String, val path: String?, val reopen: () -> InputStream)
 
     private interface Dest {
         val label: String
@@ -50,7 +50,7 @@ class RecoveryManager(private val ctx: Context) {
                 f = File(dir, if (ext.isEmpty()) "${base}_$n" else "${base}_$n.$ext")
                 n++
             }
-            return Created(FileOutputStream(f), f.name) { FileInputStream(f) }
+            return Created(FileOutputStream(f), f.name, f.absolutePath) { FileInputStream(f) }
         }
     }
 
@@ -59,11 +59,14 @@ class RecoveryManager(private val ctx: Context) {
         override fun create(name: String): Created? {
             val doc = tree.createFile("application/octet-stream", name) ?: return null
             val out = ctx.contentResolver.openOutputStream(doc.uri) ?: return null
-            return Created(out, doc.name ?: name) { ctx.contentResolver.openInputStream(doc.uri)!! }
+            return Created(out, doc.name ?: name, null) { ctx.contentResolver.openInputStream(doc.uri)!! }
         }
     }
 
-    fun defaultDir(): File = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Recovered")
+    fun defaultDir(): File =
+        if (android.os.Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager())
+            File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "UltimateRecovery")
+        else File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Recovered")
 
     fun recover(
         items: List<MediaItem>,
@@ -100,6 +103,7 @@ class RecoveryManager(private val ctx: Context) {
                 }
             }
         }
+        created.path?.let { android.media.MediaScannerConnection.scanFile(ctx, arrayOf(it), null, null) }
         val verified = MediaAnalyzer.analyze(item.type, copied, created.reopen)
         val sizeOk = item.size <= 0 || copied == item.size
         var msg = buildString {

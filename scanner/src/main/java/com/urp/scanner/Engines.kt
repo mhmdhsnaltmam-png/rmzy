@@ -41,7 +41,25 @@ class RootRawEngine : BaseEngine() {
     override fun execute(ctx: Context, req: ScanRequest, sink: ScanSink) {
         val p = req.partition ?: throw IllegalArgumentException("لم يتم اختيار قسم")
         val out = req.rawOutDir ?: throw IllegalArgumentException("لم يتم تحديد مجلد الحفظ")
-        RootRawScanner().scan(p, out, true, true, sink)
+        if (p.kind == PartitionKind.SD_CARD) {
+            // أولاً: استعادة بأسماء الملفات من جداول FAT/exFAT، ثم النحت الخام لما تبقى
+            try {
+                FsRecoveryScanner().scan(p, out, true, true, sink)
+            } catch (e: IllegalStateException) {
+                sink.progress("${e.message} — الانتقال إلى النحت الخام", null)
+            }
+        }
+        if (!sink.cancelled()) RootRawScanner().scan(p, out, true, true, sink)
+    }
+}
+
+class RootCacheEngine : BaseEngine() {
+    override val id = "root_cache"
+    override val title = "Root Cache Scan"
+    override val needsAllFiles = false
+    override fun execute(ctx: Context, req: ScanRequest, sink: ScanSink) {
+        val out = req.rawOutDir ?: throw IllegalArgumentException("لم يتم تحديد مجلد الحفظ")
+        RootCacheScanner().scan(out, true, true, sink)
     }
 }
 
@@ -52,5 +70,7 @@ object ScanEngines {
     val video = PipelineEngine("video", "Video Scan", false, true, MsMode.TRASHED_AND_DAMAGED, FolderMode.FULL_ANALYZE)
     val sdCard = PipelineEngine("sd", "SD Card Scan", true, true, MsMode.NONE, FolderMode.FULL_ANALYZE, sdOnly = true)
     val deleted = PipelineEngine("deleted", "Deleted Media Scan", true, true, MsMode.TRASHED, FolderMode.TRASH_ONLY)
+    val cache = PipelineEngine("cache", "Cache & Thumbnails Scan", true, true, MsMode.NONE, FolderMode.CACHE_ONLY)
     val rootRaw = RootRawEngine()
+    val rootCache = RootCacheEngine()
 }

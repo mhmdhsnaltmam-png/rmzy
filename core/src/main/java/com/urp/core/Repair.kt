@@ -24,7 +24,7 @@ object Repair {
 
     private fun repairJpeg(size: Long, open: () -> InputStream, out: File): RepairResult =
         open().use { ins ->
-            val src = ByteSource(ins, total = size)
+            val src = ByteSource(ins, total = size, capacity = 1 shl 16)
             FileOutputStream(out).buffered().use { o ->
                 val r = Carvers.carve(MediaType.JPEG, src, o, Long.MAX_VALUE)
                 if (r.complete) return@use RepairResult(true, "الملف سليم بنيوياً (تم قص أي بيانات زائدة)")
@@ -48,7 +48,7 @@ object Repair {
 
     private fun repairPng(size: Long, open: () -> InputStream, out: File): RepairResult =
         open().use { ins ->
-            val src = ByteSource(ins, total = size)
+            val src = ByteSource(ins, total = size, capacity = 1 shl 16)
             FileOutputStream(out).buffered().use { o ->
                 val sig = src.readBytes(8)
                 if (sig.size < 8 || sig[0] != 0x89.toByte() || sig[1] != 'P'.code.toByte())
@@ -99,7 +99,7 @@ object Repair {
     /** يصلح الفيديو المبتور عندما يكون moov موجوداً: يعدّل حجم mdat المبتور ليطابق الموجود فعلاً. */
     private fun repairMp4(size: Long, open: () -> InputStream, out: File): RepairResult =
         open().use { ins ->
-            val src = ByteSource(ins, total = size)
+            val src = ByteSource(ins, total = size, capacity = 1 shl 16)
             FileOutputStream(out).buffered().use { o ->
                 var sawMoov = false
                 var sawMdat = false

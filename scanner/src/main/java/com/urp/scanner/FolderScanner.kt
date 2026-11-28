@@ -15,11 +15,14 @@ import java.io.File
 import java.io.FileInputStream
 
 enum class FolderMode {
-    /** مجلدات معروفة فقط، ملفات السلة/المصغرات. */
+    /** مجلدات معروفة فقط: سلة المحذوفات والمصغرات والكاش. */
     QUICK_TRASH,
 
     /** كل المجلدات، ملفات السلة/المصغرات فقط. */
     TRASH_ONLY,
+
+    /** كل المجلدات: الكاش والمصغرات والسلة. */
+    CACHE_ONLY,
 
     /** كل المجلدات + تحليل سلامة كل ملف وعرض التالف. */
     FULL_ANALYZE,
@@ -27,9 +30,26 @@ enum class FolderMode {
 
 class FolderScanner(private val ctx: Context) {
     private val quickDirs = listOf(
-        ".Trash", ".trash", ".thumbnails", "DCIM", "Pictures", "Download", "Movies", "WhatsApp", "Telegram",
+        ".Trash", ".trash", ".thumbnails", ".cache", "DCIM", "Pictures", "Download", "Movies", "WhatsApp", "Telegram",
         "Android/media", "LOST.DIR",
     )
+
+    private fun isSpecial(mode: FolderMode, path: String): Boolean {
+        val trash = StorageRoots.isTrashLike(path)
+        val thumb = StorageRoots.isThumbCache(path)
+        val cache = StorageRoots.isCacheLike(path)
+        return when (mode) {
+            FolderMode.TRASH_ONLY -> trash || thumb
+            else -> trash || thumb || cache
+        }
+    }
+
+    private fun originOf(path: String): Origin? = when {
+        StorageRoots.isThumbCache(path) -> Origin.THUMBNAIL_CACHE
+        StorageRoots.isTrashLike(path) -> Origin.TRASH_FOLDER
+        StorageRoots.isCacheLike(path) -> Origin.CACHE_FILE
+        else -> null
+    }
 
     fun scan(roots: List<File>, photos: Boolean, videos: Boolean, mode: FolderMode, sink: ScanSink) {
         sink.progress("جمع الملفات...", null)
@@ -41,16 +61,18 @@ class FolderScanner(private val ctx: Context) {
         for (dir in startDirs) {
             if (sink.cancelled()) return
             val walk = dir.walkTopDown().maxDepth(if (mode == FolderMode.QUICK_TRASH) 8 else 32)
-                .onEnter { d -> own.none { d.path.startsWith(it) } && !d.path.contains("/Android/data") && !d.path.contains("/Android/obb") }
+                .onEnter { d -> own.none { d.path.startsWith(it) } && !d.path.contains("/Android/obb") }
                 .onFail { _, _ -> }
             for (f in walk) {
                 if (sink.cancelled()) return
                 if (!f.isFile) continue
-                val special = StorageRoots.isTrashLike(f.path) || StorageRoots.isThumbCache(f.path)
+                val special = isSpecial(mode, f.path)
                 if (!special && mode != FolderMode.FULL_ANALYZE) continue
                 val extType = MediaType.fromExtension(f.extension)
                 if (extType == null && !special) continue
                 if (extType != null && !kindOk(extType, photos, videos)) continue
+                // ملفات الكاش بدون امتداد: نتجاهل الصغيرة جداً
+                if (extType == null && f.length() < 3000) continue
                 candidates.add(f)
             }
         }
@@ -61,11 +83,7 @@ class FolderScanner(private val ctx: Context) {
             val size = f.length()
             val type = MediaType.fromExtension(f.extension) ?: detectByHeader(f) ?: continue
             if (!kindOk(type, photos, videos)) continue
-            val origin = when {
-                StorageRoots.isThumbCache(f.path) -> Origin.THUMBNAIL_CACHE
-                StorageRoots.isTrashLike(f.path) -> Origin.TRASH_FOLDER
-                else -> null
-            }
+            val origin = originOf(f.path)
             if (origin == null && size <= 0) continue
             val report = MediaAnalyzer.analyze(type, size) { FileInputStream(f) }
             val finalOrigin = origin ?: if (report.status == IntegrityStatus.NEEDS_REPAIR || report.status == IntegrityStatus.PARTIAL)
@@ -103,7 +121,7 @@ class FolderScanner(private val ctx: Context) {
                 if (d.isDirectory) stack.add(Entry(d, p))
                 else {
                     val t = MediaType.fromExtension((d.name ?: "").substringAfterLast('.', ""))
-                    val special = StorageRoots.isTrashLike(p) || StorageRoots.isThumbCache(p)
+                    val special = isSpecial(FolderMode.CACHE_ONLY, p)
                     if ((t != null && kindOk(t, photos, videos)) || (t == null && special)) found.add(Entry(d, p))
                 }
             }
@@ -122,11 +140,7 @@ class FolderScanner(private val ctx: Context) {
                 }
             }.getOrNull() ?: continue
             if (!kindOk(type, photos, videos)) continue
-            val origin = when {
-                StorageRoots.isThumbCache(e.path) -> Origin.THUMBNAIL_CACHE
-                StorageRoots.isTrashLike(e.path) -> Origin.TRASH_FOLDER
-                else -> null
-            }
+            val origin = originOf(e.path)
             val report = MediaAnalyzer.analyze(type, size) {
                 ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("تعذر الفتح")
             }

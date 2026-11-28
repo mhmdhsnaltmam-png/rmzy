@@ -51,7 +51,7 @@ enum class IntegrityStatus { INTACT, PARTIAL, NEEDS_REPAIR, UNVERIFIED }
 
 data class IntegrityReport(val status: IntegrityStatus, val completeness: Int?, val note: String)
 
-enum class Origin { MEDIASTORE_TRASH, TRASH_FOLDER, THUMBNAIL_CACHE, DAMAGED_EXISTING, RAW_CARVE }
+enum class Origin { MEDIASTORE_TRASH, TRASH_FOLDER, THUMBNAIL_CACHE, DAMAGED_EXISTING, RAW_CARVE, CACHE_FILE, FS_DELETED }
 
 sealed interface Source {
     data class ContentUri(val uri: String) : Source

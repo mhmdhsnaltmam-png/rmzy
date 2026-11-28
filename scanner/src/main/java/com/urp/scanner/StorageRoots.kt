@@ -36,6 +36,13 @@ object StorageRoots {
         return name.startsWith(".trashed-") || name.startsWith(".pending-")
     }
 
+    /** مجلدات الـ Cache: كاش التطبيقات (Glide/Fresco/المعرض) ومجلدات الحالات في واتساب. */
+    fun isCacheLike(path: String): Boolean {
+        val l = path.lowercase()
+        return l.contains("/cache/") || l.contains("/.cache/") || l.contains("/.statuses/") ||
+            l.contains("/image_manager_disk_cache/") || l.contains("/.thumbcache") || l.contains("/glide")
+    }
+
     fun isThumbCache(path: String): Boolean {
         val l = path.lowercase()
         return l.contains("/.thumbnails/") || l.contains("/.thumbs/") || l.contains("/.thumbdata")

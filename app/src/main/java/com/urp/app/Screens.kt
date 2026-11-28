@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +37,9 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LightMode
@@ -49,6 +55,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
@@ -116,6 +124,8 @@ private fun originLabel(o: Origin) = when (o) {
     Origin.THUMBNAIL_CACHE -> "مصغرة مخبأة"
     Origin.DAMAGED_EXISTING -> "ملف تالف موجود"
     Origin.RAW_CARVE -> "بيانات خام (Root)"
+    Origin.CACHE_FILE -> "ملف مخبأ (Cache)"
+    Origin.FS_DELETED -> "محذوف من نظام الملفات"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -247,6 +257,12 @@ fun UrpApp(vm: MainViewModel, dark: Boolean) {
             title = { Text("اختر القسم للفحص الخام") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Card(Modifier.fillMaxWidth().clickable { vm.startRootCache() }) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("فحص الكاش والمصغرات (Root)", fontWeight = FontWeight.Bold)
+                            Text("يفحص كاش كل التطبيقات والمعرض بحثاً عن صور وفيديوهات، وهو الأنسب للأجهزة المشفّرة", fontSize = 12.sp)
+                        }
+                    }
                     rs.partitions.forEach { p ->
                         Card(Modifier.fillMaxWidth().clickable { vm.startRaw(ScanEngines.rootRaw, p) }) {
                             Column(Modifier.padding(12.dp)) {
@@ -254,6 +270,7 @@ fun UrpApp(vm: MainViewModel, dark: Boolean) {
                                 Text(Formatter.formatShortFileSize(ctx, p.sizeBytes) + "  " + p.path, fontSize = 12.sp)
                                 p.warning?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                                 if (p.kind == PartitionKind.USERDATA) Text("يُفضّل حفظ النتائج على بطاقة SD", fontSize = 12.sp)
+                                if (p.kind == PartitionKind.SD_CARD) Text("استعادة بأسماء الملفات (FAT32/exFAT) ثم نحت خام", fontSize = 12.sp)
                             }
                         }
                     }
@@ -331,6 +348,7 @@ private fun HomeScreen(
             val list = listOf(
                 "فحص الصور" to ScanEngines.photo, "فحص الفيديو" to ScanEngines.video,
                 "فحص بطاقة SD" to ScanEngines.sdCard, "الوسائط المحذوفة" to ScanEngines.deleted,
+                "كاش ومصغرات" to ScanEngines.cache,
             )
             items(list) { (label, e) ->
                 FilterChip(selected = false, enabled = enabled, onClick = { onEngine(e) }, label = { Text(label) },
@@ -364,8 +382,15 @@ private fun StatCard(label: String, n: Int, modifier: Modifier) {
 @Composable
 private fun ResultsScreen(vm: MainViewModel, kind: MediaKind, onOpen: (MediaItem) -> Unit) {
     var group by rememberSaveable { mutableIntStateOf(-1) }
+    var menu by remember { mutableStateOf(false) }
     val all = vm.items.filter { it.type.kind == kind }
-    val shown = if (group < 0) all else all.filter { groupOf(it) == group }
+    val filtered = if (group < 0) all else all.filter { groupOf(it) == group }
+    val shown = when (vm.sort) {
+        SortMode.DATE -> filtered.sortedByDescending { it.dateMillis ?: 0L }
+        SortMode.SIZE -> filtered.sortedByDescending { it.size }
+        SortMode.NAME -> filtered.sortedBy { it.name.lowercase() }
+        SortMode.COMPLETE -> filtered.sortedByDescending { it.report.completeness ?: -1 }
+    }
     Column(Modifier.fillMaxSize()) {
         LazyRow(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { FilterChip(selected = group < 0, onClick = { group = -1 }, label = { Text("الكل (${all.size})") }) }
@@ -373,19 +398,49 @@ private fun ResultsScreen(vm: MainViewModel, kind: MediaKind, onOpen: (MediaItem
                 FilterChip(selected = group == g, onClick = { group = g }, label = { Text("${GROUPS[g]} (${all.count { groupOf(it) == g }})") })
             }
         }
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { vm.selectAll(shown) }) { Text("تحديد الكل") }
+            TextButton(onClick = { vm.clearSelection() }) { Text("إلغاء") }
+            Box(Modifier.weight(1f))
+            Box {
+                TextButton(onClick = { menu = true }) { Icon(Icons.Default.Sort, null, Modifier.size(18.dp)); Spacer8(); Text(vm.sort.label) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    SortMode.values().forEach { m -> DropdownMenuItem(text = { Text(m.label) }, onClick = { vm.sort = m; menu = false }) }
+                }
+            }
+            IconButton(onClick = { vm.grid = !vm.grid }) {
+                Icon(if (vm.grid) Icons.Default.ViewList else Icons.Default.GridView, "العرض")
+            }
+        }
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(if (vm.scanning) "جارٍ الفحص..." else "لا توجد نتائج. شغّل فحصاً من الشاشة الرئيسية.", Modifier.padding(24.dp))
             }
-        } else {
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { vm.selectAll(shown) }) { Text("تحديد الكل") }
-                TextButton(onClick = { vm.clearSelection() }) { Text("إلغاء التحديد") }
+        } else if (vm.grid) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3), modifier = Modifier.padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                gridItems(shown, key = { it.id }) { GridCell(vm, it, onOpen) }
             }
+        } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 8.dp)) {
                 items(shown, key = { it.id }) { ItemRow(vm, it, onOpen) }
             }
         }
+    }
+}
+
+@Composable
+private fun GridCell(vm: MainViewModel, item: MediaItem, onOpen: (MediaItem) -> Unit) {
+    val g = groupOf(item)
+    val color = when (g) { 0 -> Color(0xFF16A34A); 1 -> Color(0xFFDC2626); 2 -> Color(0xFFD97706); else -> Color(0xFF6B7280) }
+    Box(Modifier.fillMaxWidth().height(120.dp).clickable { onOpen(item) }) {
+        Thumb(item, 320, Modifier.fillMaxSize())
+        Checkbox(checked = item.id in vm.selected, onCheckedChange = { vm.toggle(item.id) }, modifier = Modifier.align(Alignment.TopStart))
+        Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(12.dp).clip(RoundedCornerShape(6.dp)).background(color))
+        if (item.type.kind == MediaKind.VIDEO)
+            Icon(Icons.Default.PlayArrow, null, Modifier.align(Alignment.Center).size(28.dp), tint = Color.White)
     }
 }
 

@@ -99,6 +99,9 @@ object RootShell {
 }
 
 object RawOutput {
+    fun cacheDir(ctx: Context): File =
+        File(ctx.getExternalFilesDirs(null).filterNotNull().let { it.drop(1).firstOrNull() ?: it.firstOrNull() } ?: ctx.filesDir, "cache_found").also { it.mkdirs() }
+
     /** يختار وحدة تخزين مختلفة عن القسم الممسوح قدر الإمكان. يعيد المجلد وتحذيراً إن لم يتوفر بديل. */
     fun choose(ctx: Context, partition: RawPartition): Pair<File, String?> {
         val dirs = ctx.getExternalFilesDirs(null).filterNotNull()

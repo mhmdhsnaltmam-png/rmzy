@@ -17,12 +17,15 @@ import com.urp.scanner.RawOutput
 import com.urp.scanner.RawPartition
 import com.urp.scanner.RootShell
 import com.urp.scanner.ScanEngine
+import com.urp.scanner.ScanEngines
 import com.urp.scanner.ScanEvent
 import com.urp.scanner.ScanRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+enum class SortMode(val label: String) { DATE("الأحدث"), SIZE("الأكبر"), NAME("الاسم"), COMPLETE("الأكثر اكتمالاً") }
 
 sealed interface RootState {
     data object Idle : RootState
@@ -62,6 +65,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var recoverProgress by mutableFloatStateOf(0f)
         private set
     var autoRepair by mutableStateOf(true)
+    var sort by mutableStateOf(SortMode.DATE)
+    var grid by mutableStateOf(true)
 
     private var job: Job? = null
 
@@ -118,6 +123,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         rawWarning = warn
         rootState = RootState.Idle
         startScan(engine, ScanRequest(partition = p, rawOutDir = dir))
+    }
+
+    fun startRootCache() {
+        rootState = RootState.Idle
+        startScan(ScanEngines.rootCache, ScanRequest(rawOutDir = RawOutput.cacheDir(getApplication())))
     }
 
     fun recoverSelected() {
