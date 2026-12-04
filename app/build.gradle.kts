@@ -8,7 +8,7 @@ android {
     namespace = "com.urp.app"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.urp.recoverypro"
+        applicationId = "com.badeer.recovery"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
